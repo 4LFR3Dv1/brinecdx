@@ -2543,6 +2543,7 @@ dependencies = [
 name = "codex-brine-runtime"
 version = "0.0.0"
 dependencies = [
+ "libc",
  "serde",
  "serde_json",
  "tempfile",
@@ -2556,6 +2557,8 @@ version = "0.0.0"
 dependencies = [
  "codex-brine-runtime",
  "codex-extension-api",
+ "codex-protocol",
+ "sha2 0.10.9",
  "tracing",
 ]
 

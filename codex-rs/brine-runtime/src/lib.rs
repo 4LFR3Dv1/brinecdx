@@ -5,6 +5,7 @@
 //! to this authority; they are never reconstructed from this state.
 
 mod authority;
+pub mod cognitive;
 mod model;
 mod wire;
 

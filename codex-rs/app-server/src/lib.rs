@@ -99,6 +99,7 @@ mod auth_mode;
 mod bespoke_event_handling;
 mod code_mode_host;
 mod codex_home_metrics;
+mod cognitive_observation;
 mod command_exec;
 mod config_layer;
 mod config_manager;
@@ -945,10 +946,12 @@ pub async fn run_main_with_transport_options(
         let auth_manager = Arc::clone(&auth_manager);
         let analytics_events_client =
             analytics_events_client_from_config(Arc::clone(&auth_manager), &config);
-        let outgoing_message_sender = Arc::new(OutgoingMessageSender::new(
-            outgoing_tx,
-            analytics_events_client.clone(),
-        ));
+        let outgoing_message_sender = Arc::new(
+            OutgoingMessageSender::new(outgoing_tx, analytics_events_client.clone())
+                .with_optional_cognitive_observer(
+                    crate::cognitive_observation::CognitiveObservationBridge::from_env(),
+                ),
+        );
         let initialize_notification_sender = outgoing_message_sender.clone();
         let outbound_control_tx = outbound_control_tx;
         let processor = Arc::new(MessageProcessor::new(MessageProcessorArgs {
@@ -1314,6 +1317,7 @@ pub async fn run_main_with_transport_options(
             } else {
                 connection_cleanup_tasks.abort();
             }
+            initialize_notification_sender.shutdown_cognitive_observer();
             info!(
                 exit_reason,
                 remaining_connection_count = connections.len(),
