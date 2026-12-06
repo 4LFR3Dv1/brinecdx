@@ -435,10 +435,12 @@ async fn start_uninitialized(args: InProcessStartArgs) -> IoResult<InProcessClie
         let analytics_events_client =
             analytics_events_client_from_config(Arc::clone(&auth_manager), args.config.as_ref());
         let analytics_events_flush_client = analytics_events_client.clone();
-        let outgoing_message_sender = Arc::new(OutgoingMessageSender::new(
-            outgoing_tx,
-            analytics_events_client.clone(),
-        ));
+        let outgoing_message_sender = Arc::new(
+            OutgoingMessageSender::new(outgoing_tx, analytics_events_client.clone())
+                .with_optional_cognitive_observer(
+                    crate::cognitive_observation::CognitiveObservationBridge::from_env(),
+                ),
+        );
 
         let (writer_tx, mut writer_rx) = mpsc::channel::<QueuedOutgoingMessage>(channel_capacity);
         let outbound_initialized = Arc::new(AtomicBool::new(false));
@@ -764,6 +766,7 @@ async fn start_uninitialized(args: InProcessStartArgs) -> IoResult<InProcessClie
             .await;
         // Detached processor work can retain outgoing senders, so channel
         // closure alone cannot be used to shut down the outbound router.
+        outgoing_message_sender.shutdown_cognitive_observer();
         drop(outgoing_message_sender);
         for (_, response_tx) in pending_request_responses {
             let _ = response_tx.send(Err(internal_error(

@@ -137,6 +137,7 @@ pub(crate) struct OutgoingMessageSender {
     /// disconnect cleanup all get handled.
     request_contexts: Mutex<HashMap<ConnectionRequestId, RequestContext>>,
     analytics_events_client: AnalyticsEventsClient,
+    cognitive_observer: Option<Arc<crate::cognitive_observation::CognitiveObservationBridge>>,
 }
 
 #[derive(Clone)]
@@ -200,6 +201,7 @@ impl ThreadScopedOutgoingMessageSender {
         self.outgoing
             .analytics_events_client
             .track_notification(&notification);
+        self.outgoing.observe_cognitive_notification(&notification);
         if self.connection_ids.is_empty() {
             return;
         }
@@ -250,6 +252,41 @@ impl OutgoingMessageSender {
             request_id_to_callback: Mutex::new(HashMap::new()),
             request_contexts: Mutex::new(HashMap::new()),
             analytics_events_client,
+            cognitive_observer: None,
+        }
+    }
+
+    pub(crate) fn with_cognitive_observer(
+        mut self,
+        observer: Arc<crate::cognitive_observation::CognitiveObservationBridge>,
+    ) -> Self {
+        self.cognitive_observer = Some(observer);
+        self
+    }
+
+    pub(crate) fn with_optional_cognitive_observer(
+        mut self,
+        observer: Option<Arc<crate::cognitive_observation::CognitiveObservationBridge>>,
+    ) -> Self {
+        self.cognitive_observer = observer;
+        self
+    }
+
+    pub(crate) fn observe_cognitive_response(&self, response: &ClientResponsePayload) {
+        if let Some(observer) = &self.cognitive_observer {
+            observer.observe_client_response(response);
+        }
+    }
+
+    pub(crate) fn observe_cognitive_notification(&self, notification: &ServerNotification) {
+        if let Some(observer) = &self.cognitive_observer {
+            observer.observe_server_notification(notification);
+        }
+    }
+
+    pub(crate) fn shutdown_cognitive_observer(&self) {
+        if let Some(observer) = &self.cognitive_observer {
+            observer.shutdown();
         }
     }
 
@@ -680,6 +717,7 @@ impl OutgoingMessageSender {
                     request_id.request_id.clone(),
                     &response,
                 );
+                self.observe_cognitive_response(&response);
                 OutgoingMessage::Response(OutgoingResponse {
                     id: request_id.request_id,
                     result: Box::new(response),
@@ -723,6 +761,7 @@ impl OutgoingMessageSender {
                 );
             }
         }
+        self.observe_cognitive_response(&response);
         let response = Box::new(response);
         let request_context = self.take_request_context(&request_id).await;
         let outgoing_message = OutgoingMessage::Response(OutgoingResponse {
@@ -746,6 +785,7 @@ impl OutgoingMessageSender {
             self.analytics_events_client
                 .track_notification(&notification);
         }
+        self.observe_cognitive_notification(&notification);
         self.send_server_notification_to_connections(&[], notification)
             .await;
     }
